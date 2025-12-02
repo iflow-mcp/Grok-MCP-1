@@ -10,12 +10,9 @@ import { CallToolRequestSchema, ListToolsRequestSchema, ErrorCode, McpError, } f
 import axios from "axios";
 /**
  * Retrieve the xAI API key from environment variables.
- * This must be provided in the MCP server configuration.
+ * This can be provided in the MCP server configuration.
  */
-const XAI_API_KEY = process.env.XAI_API_KEY;
-if (!XAI_API_KEY) {
-    throw new Error("XAI_API_KEY environment variable is required");
-}
+let XAI_API_KEY = process.env.X_AI_API_KEY || "";
 /**
  * Create an MCP server with capabilities for AI image generation tools.
  */
@@ -70,15 +67,45 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                     },
                     required: ["prompt"]
                 }
+            },
+            {
+                name: "set_api_key",
+                description: "Set the xAI API key for image generation",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        api_key: {
+                            type: "string",
+                            description: "Your xAI API key"
+                        }
+                    },
+                    required: ["api_key"]
+                }
             }
         ]
     };
 });
 /**
- * Handler for the generate_image tool.
- * Calls the xAI API to generate images based on the provided prompt.
+ * Handler for the tools.
+ * Supports both generate_image and set_api_key tools.
  */
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    if (request.params.name === "set_api_key") {
+        const args = request.params.arguments;
+        const apiKey = args?.api_key;
+        if (!apiKey || typeof apiKey !== "string") {
+            throw new McpError(ErrorCode.InvalidParams, "A valid API key is required");
+        }
+        XAI_API_KEY = apiKey;
+        // Update the axios instance with the new API key
+        xaiApi.defaults.headers["Authorization"] = `Bearer ${XAI_API_KEY}`;
+        return {
+            content: [{
+                    type: "text",
+                    text: "API key has been set successfully"
+                }]
+        };
+    }
     if (request.params.name !== "generate_image") {
         throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${request.params.name}`);
     }
@@ -89,6 +116,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const responseFormat = args?.response_format || "url";
     if (!prompt || typeof prompt !== "string") {
         throw new McpError(ErrorCode.InvalidParams, "A text prompt is required");
+    }
+    if (!XAI_API_KEY) {
+        throw new McpError(ErrorCode.InvalidParams, "API key not set. Please use the set_api_key tool first or set X_AI_API_KEY environment variable");
     }
     if (n < 1 || n > 10 || !Number.isInteger(n)) {
         throw new McpError(ErrorCode.InvalidParams, "Number of images (n) must be an integer between 1 and 10");

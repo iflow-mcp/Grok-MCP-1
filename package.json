@@ -1,8 +1,7 @@
 {
-  "name": "grokart",
+  "name": "@iflow-mcp/grokart",
   "version": "0.1.0",
   "description": "a grok integrated MCP server - Text analysis using Grok-2",
-  "private": true,
   "type": "module",
   "bin": {
     "grokart": "./build/index.js"
